@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>YAHTZEE</title>
+    <style>
+        /* --- Y2K THEME VARIABLES --- */
+        :root {
+            --bg-color: #0a0a12; /* Deep Cyber Dark */
+            --panel-bg: #131320;
+            --text-color: #e0e5ec;
+            --accent-blue: #00eaff; /* Cyan */
+            --accent-pink: #ff7ccb; /* Hot Pink */
+            --accent-lime: #39ff14; /* Neon Green */
+            --border-color: #00eaff;
+            --dice-bg: #e0e5ec;
+            --dice-dot: #1a1a2e;
+            --shadow-hard: 6px 6px 0px #ff7ccb;
+            --scanline-opacity: 0.15;
+            font-family: 'Courier New', 'Verdana', monospace;
+        }
+
+        /* --- GLOBAL STYLES --- */
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            overflow-x: hidden;
+            /* Scanline overlay */
+            background-image: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 6px 100%;
+        }
+
+        /* --- SPLASH SCREEN --- */
+        #splash-screen {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: var(--bg-color);
+            z-index: 1000;
+        }
+
+        .splash-title {
+            font-size: 5rem;
+            font-weight: 900;
+            font-style: italic;
+            color: var(--text-color);
+            text-shadow: 4px 4px 0px var(--accent-pink), -4px -4px 0px var(--accent-blue);
+            margin-bottom: 1rem;
+            animation: glitchSkew 3s infinite;
+        }
+
+        .splash-subtitle {
+            font-size: 1.5rem;
+            color: var(--accent-lime);
+            margin-bottom: 3rem;
+            animation: blink 1s step-end infinite;
+        }
+
+        .start-btn {
+            background: transparent;
+            border: 2px solid var(--accent-blue);
+            color: var(--accent-blue);
+            padding: 1rem 3rem;
+            font-size: 1.2rem;
+            font-family: inherit;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 0 15px var(--accent-blue);
+            transition: all 0.2s;
+        }
+        .start-btn:hover {
+            background: var(--accent-blue);
+            color: var(--bg-color);
+            box-shadow: 0 0 30px var(--accent-blue);
+        }
+
+        .credits {
+            position: absolute;
+            bottom: 30px;
+            font-size: 0.8rem;
+            color: var(--accent-pink);
+            letter-spacing: 4px;
+            opacity: 0.8;
+        }
+
+        /* --- SETUP SCREEN --- */
+        #setup-screen {
+            display: none; /* Hidden initially */
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        /* --- GAME BOARD --- */
+        #game-board {
+            display: none; /* Hidden initially */
+            flex-direction: column;
+            width: 100%;
+            max-width: 900px;
+            padding: 20px;
+            align-items: center;
+        }
+
+        /* Grid layout for game board when active */
+        .game-grid {
+            display: grid;
+            grid-template-columns: 1fr 1.5fr;
+            gap: 30px;
+            width: 100%;
+        }
+        @media (max-width: 850px) { .game-grid { grid-template-columns: 1fr; } }
+
+        /* --- SHARED UI COMPONENTS --- */
+        .panel {
+            background: var(--panel-bg);
+            border: 2px solid var(--border-color);
+            box-shadow: var(--shadow-hard);
+            padding: 2rem;
+            width: 100%;
+            box-sizing: border-box;
+            position: relative;
+        }
+        
+        .panel::before {
+            content: "SYSTEM_READY";
+            position: absolute;
+            top: -12px;
+            left: 20px;
+            background: var(--bg-color);
+            padding: 0 10px;
+            color: var(--accent-lime);
+            font-size: 0.8rem;
+        }
+
+        h1 { margin: 0 0 20px 0; color: var(--accent-blue); text-shadow: 2px 2px var(--accent-pink); }
+        
+        .cyber-btn {
+            background: linear-gradient(135deg, rgba(0, 234, 255, 0.2), rgba(0,0,0,0));
+            color: var(--text-color);
+            border: 2px solid var(--accent-blue);
+            padding: 15px 30px;
+            font-weight: bold;
+            font-family: inherit;
+            cursor: pointer;
+            margin: 10px;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+        .cyber-btn:hover:not(:disabled) {
+            background: var(--accent-blue);
+            color: var(--bg-color);
+            box-shadow: 0 0 20px var(--accent-blue);
+        }
+        .cyber-btn:disabled {
+            border-color: #555; color: #555; cursor: not-allowed;
+        }
+
+        .cyber-input {
+            background: transparent;
+            color: var(--accent-blue);
+            border: none;
+            border-bottom: 2px solid var(--accent-pink);
+            padding: 10px;
+            font-family: inherit;
+            font-size: 1.2rem;
+            text-align: center;
+            width: 80%;
+            margin: 15px 0;
+            outline: none;
+        }
+        .cyber-input:focus { border-bottom: 2px solid var(--accent-lime); }
+        .cyber-input::placeholder { color: #555; }
+
+        /* --- DICE & GAME ELEMENTS --- */
+        .info-panel { text-align: center; margin-bottom: 20px; }
+        .turn-indicator { font-size: 1.5rem; color: var(--accent-lime); margin-bottom: 5px; }
+        #rolls-left { color: var(--accent-pink); font-size: 1rem; }
+
+        .dice-container {
+            display: flex; gap: 15px; margin: 20px 0;
+            flex-wrap: wrap; justify-content: center;
+        }
+        
+        .die {
+            width: 60px; height: 60px;
+            background: var(--dice-bg);
+            border: 3px solid var(--dice-dot);
+            border-radius: 12px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            padding: 4px;
+            cursor: pointer;
+            box-shadow: 4px 4px 0 var(--border-color);
+            transition: transform 0.2s;
+        }
+        .die.held {
+            border-color: var(--accent-pink);
+            box-shadow: 4px 4px 0 var(--accent-pink);
+            transform: translateY(-5px);
+        }
+        .die.rolling { animation: shake 0.5s infinite; }
+        .pip { background-color: var(--dice-dot); width: 10px; height: 10px; border-radius: 50%; align-self: center; justify-self: center; }
+
+        /* --- SCORECARD --- */
+        .scorecard-panel { overflow-x: auto; background: var(--panel-bg); }
+        table { width: 100%; border-collapse: collapse; border: 1px solid var(--border-color); }
+        th { background: rgba(0, 234, 255, 0.1); color: var(--accent-blue); padding: 10px; border: 1px solid var(--border-color); }
+        td { padding: 8px; border: 1px solid #333; text-align: center; font-size: 0.9rem; }
+        td:first-child { text-align: left; color: var(--text-color); }
+        
+        .score-cell { cursor: pointer; color: #777; transition: all 0.2s; }
+        .score-cell.potential:hover { background: var(--accent-lime); color: var(--bg-color); font-weight: bold; }
+        .score-cell.filled { color: var(--accent-blue); font-weight: bold; cursor: default; }
+        .score-cell.preview { color: var(--accent-pink); opacity: 0.7; }
+        .total-row { background: rgba(255, 255, 255, 0.05); }
+
+        /* --- ANIMATIONS --- */
+        @keyframes blink { 50% { opacity: 0; } }
+        @keyframes shake {
+            0% { transform: rotate(0deg); } 25% { transform: rotate(5deg); }
+            50% { transform: rotate(0deg); } 75% { transform: rotate(-5deg); }
+        }
+        @keyframes glitchSkew {
+            0% { transform: skew(0deg); }
+            20% { transform: skew(-2deg); }
+            40% { transform: skew(2deg); }
+            60% { transform: skew(0deg); }
+            80% { transform: skew(1deg); }
+            100% { transform: skew(0deg); }
+        }
+
+        /* --- UTILS --- */
+        .hidden { display: none !important; }
+
+        /* --- MODAL --- */
+        #game-over-modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); align-items: center; justify-content: center; z-index: 2000;
+        }
+        .modal-content {
+            border: 2px solid var(--accent-pink); background: var(--panel-bg);
+            padding: 3rem; text-align: center; box-shadow: 0 0 30px var(--accent-pink);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="splash-screen">
+        <div class="splash-title">YAHTZEE</div>
+        <div class="splash-subtitle">>>> INITIALIZING <<<</div>
+        <button class="start-btn" onclick="enterSetup()">ENTER ARCADE</button>
+        <div class="credits">Made by Krish</div>
+    </div>
+
+    <div id="setup-screen">
+        <div class="panel">
+            <h1 style="text-align: center;">CONFIGURATION</h1>
+            
+            <div id="mode-selection-stage" style="text-align: center;">
+                <p style="color: var(--accent-pink); margin-bottom: 20px;">SELECT GAME MODE</p>
+                <button class="cyber-btn" onclick="prepNameInput('PvP')">2 PLAYER</button>
+                <button class="cyber-btn" onclick="prepNameInput('PvC')">PLAY vs CPU</button>
+            </div>
+
+            <div id="name-input-stage" class="hidden" style="text-align: center;">
+                <p style="color: var(--accent-lime);">IDENTIFICATION REQUIRED</p>
+                <div style="display: flex; flex-direction: column; align-items: center;">
+                    <input type="text" id="p1-name-input" class="cyber-input" placeholder="PLAYER 1 NAME" maxlength="10" autocomplete="off">
+                    <input type="text" id="p2-name-input" class="cyber-input hidden" placeholder="PLAYER 2 NAME" maxlength="10" autocomplete="off">
+                </div>
+                <div style="margin-top: 20px;">
+                    <button class="cyber-btn" style="border-color: #555; color: #777;" onclick="resetSetup()">BACK</button>
+                    <button class="cyber-btn" onclick="finalizeSetup()">LAUNCH >></button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-board">
+        <div class="game-grid">
+            
+            <div class="panel control-panel">
+                <div class="info-panel">
+                    <div id="turn-display" class="turn-indicator">PLAYER 1</div>
+                    <div id="rolls-left">ROLLS LEFT: 3</div>
+                </div>
+
+                <div class="dice-container" id="dice-container">
+                    </div>
+
+                <div style="text-align: center;">
+                    <button id="roll-btn" class="cyber-btn" onclick="rollDice()">ROLL DICE</button>
+                </div>
+            </div>
+
+            <div class="panel scorecard-panel">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>CATEGORY</th>
+                            <th id="p1-header">P1</th>
+                            <th id="p2-header">P2</th>
+                        </tr>
+                    </thead>
+                    <tbody id="score-body">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-modal">
+        <div class="modal-content">
+            <h2 style="color: var(--accent-lime); font-size: 2rem;">GAME OVER</h2>
+            <p id="winner-text" style="color: white; font-size: 1.2rem; margin: 20px 0;"></p>
+            <button class="cyber-btn" onclick="location.reload()">REBOOT</button>
+        </div>
+    </div>
+
+    <script>
+        // --- GAME STATE ---
+        const gameState = {
+            mode: 'PvP',
+            p1Name: 'Player 1',
+            p2Name: 'Player 2',
+            currentPlayer: 1,
+            dice: [1, 1, 1, 1, 1],
+            held: [false, false, false, false, false],
+            rollsLeft: 3,
+            scores: { 1: {}, 2: {} },
+            isRolling: false,
+            gameOver: false,
+            aiAction: false
+        };
+
+        const categories = [
+            { id: 'ones', name: 'Ones', simple: true, val: 1 },
+            { id: 'twos', name: 'Twos', simple: true, val: 2 },
+            { id: 'threes', name: 'Threes', simple: true, val: 3 },
+            { id: 'fours', name: 'Fours', simple: true, val: 4 },
+            { id: 'fives', name: 'Fives', simple: true, val: 5 },
+            { id: 'sixes', name: 'Sixes', simple: true, val: 6 },
+            { id: 'sum', name: 'SUM (UPPER)', type: 'static' },
+            { id: 'bonus', name: 'BONUS (+35)', type: 'static' },
+            { id: 'threeKind', name: '3 of a Kind', simple: false },
+            { id: 'fourKind', name: '4 of a Kind', simple: false },
+            { id: 'fullHouse', name: 'Full House', simple: false },
+            { id: 'smallStr', name: 'Sm. Straight', simple: false },
+            { id: 'largeStr', name: 'Lg. Straight', simple: false },
+            { id: 'yahtzee', name: 'YAHTZEE', simple: false },
+            { id: 'chance', name: 'Chance', simple: false },
+            { id: 'total', name: 'TOTAL', type: 'static' }
+        ];
+
+        // --- NAVIGATION LOGIC ---
+        function enterSetup() {
+            document.getElementById('splash-screen').style.display = 'none';
+            document.getElementById('setup-screen').style.display = 'flex';
+        }
+
+        let selectedTempMode = '';
+
+        function prepNameInput(mode) {
+            selectedTempMode = mode;
+            document.getElementById('mode-selection-stage').classList.add('hidden');
+            document.getElementById('name-input-stage').classList.remove('hidden');
+            
+            const p2Input = document.getElementById('p2-name-input');
+            if (mode === 'PvP') p2Input.classList.remove('hidden');
+            else p2Input.classList.add('hidden');
+        }
+
+        function resetSetup() {
+            document.getElementById('name-input-stage').classList.add('hidden');
+            document.getElementById('mode-selection-stage').classList.remove('hidden');
+            document.getElementById('p1-name-input').value = '';
+            document.getElementById('p2-name-input').value = '';
+        }
+
+        function finalizeSetup() {
+            gameState.mode = selectedTempMode;
+            const p1Input = document.getElementById('p1-name-input').value.trim();
+            const p2Input = document.getElementById('p2-name-input').value.trim();
+
+            gameState.p1Name = p1Input || "PLAYER 1";
+            gameState.p2Name = (gameState.mode === 'PvC') ? "COMPUTER" : (p2Input || "PLAYER 2");
+
+            startGame();
+        }
+
+        function startGame() {
+            document.getElementById('setup-screen').style.display = 'none';
+            document.getElementById('game-board').style.display = 'flex';
+            
+            document.getElementById('p1-header').innerText = gameState.p1Name.substring(0,8);
+            document.getElementById('p2-header').innerText = gameState.p2Name.substring(0,8);
+            
+            createDiceElements();
+            renderScorecard();
+            resetTurn();
+        }
+
+        // --- DICE LOGIC ---
+        function createDiceElements() {
+            const container = document.getElementById('dice-container');
+            container.innerHTML = '';
+            for (let i = 0; i < 5; i++) {
+                const d = document.createElement('div');
+                d.className = 'die';
+                d.onclick = () => toggleHold(i);
+                d.id = `die-${i}`;
+                for(let j=0; j<9; j++) {
+                     const pip = document.createElement('div');
+                     pip.className = 'pip';
+                     d.appendChild(pip);
+                }
+                container.appendChild(d);
+            }
+            renderDiceFaces();
+        }
+
+        function renderDiceFaces() {
+            const pipMap = {
+                1: [4],
+                2: [0, 8],
+                3: [0, 4, 8],
+                4: [0, 2, 6, 8],
+                5: [0, 2, 4, 6, 8],
+                6: [0, 3, 6, 2, 5, 8]
+            };
+
+            for (let i = 0; i < 5; i++) {
+                const dieEl = document.getElementById(`die-${i}`);
+                const val = gameState.dice[i];
+                const pips = dieEl.querySelectorAll('.pip');
+                
+                pips.forEach(p => p.style.visibility = 'hidden');
+                if(pipMap[val]) {
+                     pipMap[val].forEach(pipIndex => pips[pipIndex].style.visibility = 'visible');
+                }
+                
+                if (gameState.held[i]) dieEl.classList.add('held');
+                else dieEl.classList.remove('held');
+            }
+        }
+
+        function toggleHold(index) {
+            if (gameState.isRolling || gameState.rollsLeft === 3 || gameState.gameOver) return;
+            if (gameState.mode === 'PvC' && gameState.currentPlayer === 2) return; 
+
+            gameState.held[index] = !gameState.held[index];
+            renderDiceFaces();
+        }
+
+        function rollDice() {
+            if (gameState.rollsLeft <= 0 || gameState.isRolling || gameState.gameOver) return;
+
+            gameState.isRolling = true;
+            gameState.rollsLeft--;
+            updateUIControls();
+            clearPotentialScores();
+
+            const diceEls = document.querySelectorAll('.die');
+            diceEls.forEach((d, i) => {
+                if (!gameState.held[i]) d.classList.add('rolling');
+            });
+
+            setTimeout(() => {
+                diceEls.forEach(d => d.classList.remove('rolling'));
+                for (let i = 0; i < 5; i++) {
+                    if (!gameState.held[i]) gameState.dice[i] = Math.floor(Math.random() * 6) + 1;
+                }
+                gameState.isRolling = false;
+                renderDiceFaces();
+                showPotentialScores();
+            }, 600);
+        }
+
+        // --- SCORING LOGIC ---
+        function renderScorecard() {
+            const tbody = document.getElementById('score-body');
+            tbody.innerHTML = '';
+            categories.forEach(cat => {
+                const tr = document.createElement('tr');
+                if (cat.type === 'static') tr.classList.add('total-row');
+                const tdName = document.createElement('td');
+                tdName.innerText = cat.name;
+                tr.appendChild(tdName);
+                tr.appendChild(createScoreCell(1, cat));
+                tr.appendChild(createScoreCell(2, cat));
+                tbody.appendChild(tr);
+            });
+            updateTotals();
+        }
+
+        function createScoreCell(player, cat) {
+            const td = document.createElement('td');
+            td.id = `p${player}-${cat.id}`;
+            td.classList.add('score-cell');
+            if (cat.type === 'static') { td.innerText = '0'; return td; }
+            td.onclick = () => handleScoreClick(player, cat.id);
+            return td;
+        }
+
+        function calculateScore(category, dice) {
+            const counts = {};
+            let sum = 0;
+            dice.forEach(d => { counts[d] = (counts[d] || 0) + 1; sum += d; });
+            const vals = Object.values(counts);
+
+            if (category.simple) return (counts[category.val] || 0) * category.val;
+            switch (category.id) {
+                case 'threeKind': return vals.some(v => v >= 3) ? sum : 0;
+                case 'fourKind': return vals.some(v => v >= 4) ? sum : 0;
+                case 'fullHouse': return (vals.includes(3) && vals.includes(2)) || vals.includes(5) ? 25 : 0;
+                case 'smallStr': return isStraight(dice, 4) ? 30 : 0;
+                case 'largeStr': return isStraight(dice, 5) ? 40 : 0;
+                case 'yahtzee': return vals.includes(5) ? 50 : 0;
+                case 'chance': return sum;
+            }
+            return 0;
+        }
+
+        function isStraight(dice, length) {
+            const unique = [...new Set(dice)].sort((a,b)=>a-b);
+            let consecutive = 1;
+            for(let i=0; i < unique.length -1; i++) {
+                unique[i+1] === unique[i]+1 ? consecutive++ : consecutive = 1;
+                if(consecutive >= length) return true;
+            }
+            return consecutive >= length;
+        }
+
+        function showPotentialScores() {
+            const p = gameState.currentPlayer;
+            if (gameState.mode === 'PvC' && p === 2) return;
+            categories.forEach(cat => {
+                if (cat.type === 'static') return;
+                const cell = document.getElementById(`p${p}-${cat.id}`);
+                if (gameState.scores[p][cat.id] === undefined) {
+                    const score = calculateScore(cat, gameState.dice);
+                    cell.innerText = score;
+                    cell.classList.add('preview', 'potential');
+                }
+            });
+        }
+
+        function clearPotentialScores() {
+            const p = gameState.currentPlayer;
+            categories.forEach(cat => {
+                if (cat.type === 'static') return;
+                const cell = document.getElementById(`p${p}-${cat.id}`);
+                if (gameState.scores[p][cat.id] === undefined) {
+                    cell.innerText = '';
+                    cell.classList.remove('preview', 'potential');
+                }
+            });
+        }
+
+        function handleScoreClick(player, catId) {
+            if (gameState.gameOver || player !== gameState.currentPlayer) return;
+            if (gameState.scores[player][catId] !== undefined) return;
+            if (gameState.rollsLeft === 3 && (gameState.mode === 'PvP' || player === 1)) return; 
+            if (gameState.mode === 'PvC' && player === 2 && !gameState.aiAction) return;
+
+            const cat = categories.find(c => c.id === catId);
+            const score = calculateScore(cat, gameState.dice);
+            gameState.scores[player][catId] = score;
+            
+            const cell = document.getElementById(`p${player}-${catId}`);
+            cell.innerText = score;
+            cell.classList.remove('preview', 'potential');
+            cell.classList.add('filled');
+            
+            clearPotentialScores();
+            updateTotals();
+            checkGameOver() ? endGame() : switchTurn();
+        }
+
+        function updateTotals() {
+            [1, 2].forEach(p => {
+                let upperSum = 0; let lowerSum = 0;
+                ['ones','twos','threes','fours','fives','sixes'].forEach(id => upperSum += (gameState.scores[p][id] || 0));
+                document.getElementById(`p${p}-sum`).innerText = upperSum;
+                const bonus = upperSum >= 63 ? 35 : 0;
+                document.getElementById(`p${p}-bonus`).innerText = bonus;
+                ['threeKind','fourKind','fullHouse','smallStr','largeStr','yahtzee','chance'].forEach(id => lowerSum += (gameState.scores[p][id] || 0));
+                document.getElementById(`p${p}-total`).innerText = upperSum + bonus + lowerSum;
+            });
+        }
+
+        function switchTurn() {
+            gameState.currentPlayer = gameState.currentPlayer === 1 ? 2 : 1;
+            resetTurn();
+            if (gameState.mode === 'PvC' && gameState.currentPlayer === 2) {
+                setTimeout(aiTurn, 1000);
+            }
+        }
+
+        function resetTurn() {
+            gameState.dice = [1,1,1,1,1];
+            gameState.held = [false, false, false, false, false];
+            gameState.rollsLeft = 3;
+            updateUIControls();
+            const diceEls = document.querySelectorAll('.die');
+            diceEls.forEach(d => {
+                d.classList.remove('held');
+                d.querySelectorAll('.pip').forEach(p => p.style.visibility = 'hidden');
+            });
+            const layoutName = gameState.currentPlayer === 1 ? gameState.p1Name : gameState.p2Name;
+            document.getElementById('turn-display').innerText = `${layoutName}'S TURN`;
+        }
+
+        function updateUIControls() {
+            const btn = document.getElementById('roll-btn');
+            document.getElementById('rolls-left').innerText = `ROLLS LEFT: ${gameState.rollsLeft}`;
+            btn.disabled = (gameState.rollsLeft === 0);
+            if (gameState.mode === 'PvC' && gameState.currentPlayer === 2) btn.disabled = true;
+        }
+
+        // --- COMPUTER AI ---
+        async function aiTurn() {
+            gameState.aiAction = true;
+            rollDice();
+            await wait(1200);
+
+            while (gameState.rollsLeft > 0) {
+                const counts = {};
+                gameState.dice.forEach(d => counts[d] = (counts[d] || 0) + 1);
+                let targetVal = 0; let maxCount = 0;
+                for(let [val, count] of Object.entries(counts)) {
+                    if(count > maxCount) { maxCount = count; targetVal = parseInt(val); }
+                    else if (count === maxCount && parseInt(val) > targetVal) targetVal = parseInt(val);
+                }
+
+                if (maxCount === 5 || (maxCount === 3 && Object.keys(counts).length === 2)) break;
+
+                gameState.held = [false,false,false,false,false];
+                for(let i=0; i<5; i++) {
+                    if (gameState.dice[i] === targetVal) gameState.held[i] = true;
+                }
+                renderDiceFaces();
+                await wait(800);
+                rollDice();
+                await wait(1200);
+            }
+
+            let bestCat = null;
+            let maxScore = -1;
+
+            categories.forEach(cat => {
+                if (cat.type === 'static') return;
+                if (gameState.scores[2][cat.id] === undefined) {
+                    let s = calculateScore(cat, gameState.dice);
+                    if (cat.id === 'chance' && s < 20) s *= 0.5;
+                    if (s > maxScore) { maxScore = s; bestCat = cat.id; }
+                }
+            });
+
+            if (maxScore === 0) {
+                const sacrificeOrder = ['ones','twos','threes','yahtzee','fourKind'];
+                for (let id of sacrificeOrder) {
+                    if (gameState.scores[2][id] === undefined) { bestCat = id; break; }
+                }
+                if(!bestCat) {
+                    categories.forEach(cat => {
+                       if(cat.type !== 'static' && gameState.scores[2][cat.id] === undefined) bestCat = cat.id;
+                    });
+                }
+            }
+
+            handleScoreClick(2, bestCat);
+            gameState.aiAction = false;
+        }
+        
+        function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+        function checkGameOver() {
+            let p1Full = categories.filter(c => c.type !== 'static').every(c => gameState.scores[1][c.id] !== undefined);
+            let p2Full = categories.filter(c => c.type !== 'static').every(c => gameState.scores[2][c.id] !== undefined);
+            return p1Full && p2Full;
+        }
+
+        function endGame() {
+            gameState.gameOver = true;
+            const p1Total = parseInt(document.getElementById('p1-total').innerText);
+            const p2Total = parseInt(document.getElementById('p2-total').innerText);
+            const txt = document.getElementById('winner-text');
+            
+            let winner = '';
+            if (p1Total > p2Total) winner = `${gameState.p1Name} WINS!`;
+            else if (p2Total > p1Total) winner = `${gameState.p2Name} WINS!`;
+            else winner = "IT'S A TIE!";
+
+            txt.innerHTML = `${winner}<br><br>${gameState.p1Name}: ${p1Total}<br>${gameState.p2Name}: ${p2Total}`;
+            document.getElementById('game-over-modal').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
